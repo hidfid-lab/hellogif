@@ -41,6 +41,8 @@ label.l{display:flex;justify-content:space-between;font-size:11px;color:#a3a3a3;
     <button data-a="16:9" class="asp chip sm">16:9</button>
     <select id="qSel" title="輸出畫質" style="width:auto;padding:4px 8px;font-size:12px"><option value="540" selected>標準畫質</option><option value="720">高畫質</option></select>
     <button id="bMake" class="px-4 py-1.5 rounded-full bg-amber-500 text-neutral-950 font-bold text-sm">🎬 生成影片</button>
+    <select id="gSel" title="GIF 尺寸" style="width:auto;padding:4px 8px;font-size:12px"><option value="240">GIF 小</option><option value="320" selected>GIF 中</option><option value="480">GIF 大</option></select>
+    <button id="bGif" class="chip sm" style="border-color:#f59e0b;color:#fbbf24">🖼️ 生成 GIF</button>
     <span id="tm" class="text-xs text-neutral-400"></span>
   </div>
   <div class="rounded-xl bg-neutral-900 border border-neutral-800 p-2">
@@ -170,7 +172,7 @@ label.l{display:flex;justify-content:space-between;font-size:11px;color:#a3a3a3;
         <p class="text-[11px] text-neutral-500">加入後會出現在縮圖條最下面一排（🔊），可以左右拖曳改時間。</p>
       </div>
     </div>
-    <p class="text-xs text-neutral-500 px-1 pb-6">提醒：生成是即時錄製，片子多長就要等多久，過程中請停留在此頁面。建議整支控制在 1 分鐘內。iPhone 拍的 HEVC 影片在部分瀏覽器可能無法讀取。</p>
+    <p class="text-xs text-neutral-500 px-1 pb-6">提醒：生成是即時錄製，片子多長就要等多久，過程中請停留在此頁面。建議整支控制在 1 分鐘內。iPhone 拍的 HEVC 影片在部分瀏覽器可能無法讀取。GIF 沒有聲音，建議 5～10 秒內、尺寸選小或中，傳 LINE 最順。</p>
   </div>
 </section>
 </div>
@@ -510,7 +512,7 @@ function showSave(bl,name){const u=URL.createObjectURL(bl),v=bl.type.startsWith(
   o.innerHTML=`<p style="color:#fbbf24;font-size:14px">${v?'影片做好了！按「分享 / 存到檔案」，再選「儲存影片」':'長按圖片選「儲存圖片」，即可存到相簿'}</p>${v?`<video src="${u}" controls playsinline style="max-height:68vh;max-width:100%;border-radius:8px"></video>`:`<img src="${u}" style="max-height:68vh;max-width:100%;border-radius:8px">`}<button id="sShare" style="padding:8px 24px;border-radius:999px;background:#262626;color:#eee;border:1px solid #404040">分享 / 存到檔案</button><button id="sClose" style="padding:8px 24px;border-radius:999px;background:#f59e0b;color:#111;font-weight:600">關閉</button>`;
   o.style.display='flex';$('sShare').onclick=()=>{const f=new File([bl],name,{type:bl.type});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else alert('此瀏覽器不支援分享，請改用電腦下載。')};
   $('sClose').onclick=()=>{o.style.display='none'}}
-function saveBlob(bl,ext){const name=`${ext==='png'?'Frame':'Video'}_${Date.now()}.${ext}`;
+function saveBlob(bl,ext){const name=`${ext==='png'?'Frame':ext==='gif'?'Anim':'Video'}_${Date.now()}.${ext}`;
   if(matchMedia('(pointer:coarse)').matches){showSave(bl,name);return}
   const u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 $('bSnap').onclick=()=>{const c=cur();if(!c)return;stop();
@@ -523,7 +525,7 @@ async function makeVideo(){
   if(!window.MediaRecorder||!cv.captureStream){st.textContent='此瀏覽器不支援錄製影片，請改用較新的 Chrome 或 Safari。';return}
   const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   if(!mime){st.textContent='此瀏覽器不支援影片格式。';return}
-  const fps=24,tot=total();btn.disabled=true;exp=true;
+  const fps=24,tot=total();btn.disabled=true;$('bGif').disabled=true;exp=true;
   const tracks=cv.captureStream(fps).getVideoTracks();let ac=null,dest=null,msrc=null,mg=null,dg=null;
   if(mFile||sfx.length||clips.some(c=>c.type==='video'&&c.keep)){
     try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();dest=ac.createMediaStreamDestination();
@@ -543,10 +545,55 @@ async function makeVideo(){
   rec.stop();await done;sfxStop();
   clips.forEach(c=>{if(c.type==='video'&&c.el)c.el.pause()});if(ac)ac.close();
   clips.forEach(c=>{if(c.g){c.el=newVid(c.url);c.g=null}});
-  exp=false;btn.disabled=false;
+  exp=false;btn.disabled=false;$('bGif').disabled=false;
   const bl=new Blob(ch,{type:mime.split(';')[0]});
   st.textContent=`完成：${(bl.size/1024/1024).toFixed(1)} MB`+(mime.includes('webm')?'（此瀏覽器只能產生 WebM，部分手機的 LINE 可能無法播放，建議改用 Safari 或較新的 Chrome）':'');
   redraw();saveBlob(bl,mime.includes('webm')?'webm':'mp4')}
+
+// ---------- GIF 輸出 ----------
+const GPAL=(()=>{const p=new Uint8Array(768);for(let r=0;r<6;r++)for(let g=0;g<7;g++)for(let b=0;b<6;b++){const i=(r*42+g*6+b)*3;p[i]=r*51;p[i+1]=Math.round(g*255/6);p[i+2]=b*51}return p})();
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function gifQuant(d,w,h){const o=new Uint8Array(w*h);let k=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++,k++){const j=k*4,m=BAY[(y&3)*4+(x&3)]/16-.5;
+    const r=Math.max(0,Math.min(5,Math.round((d[j]+m*51)/51))),g=Math.max(0,Math.min(6,Math.round((d[j+1]+m*42.5)/42.5))),b=Math.max(0,Math.min(5,Math.round((d[j+2]+m*51)/51)));
+    o[k]=r*42+g*6+b}return o}
+function gifLzw(idx){const out=[];let bb=0,bc=0,cs=9,nx=258;const dict=new Map();
+  const emit=c=>{bb|=c<<bc;bc+=cs;while(bc>=8){out.push(bb&255);bb>>>=8;bc-=8}};
+  emit(256);let pre=idx[0];
+  for(let i=1;i<idx.length;i++){const k=idx[i],key=pre*256+k,v=dict.get(key);
+    if(v!==undefined)pre=v;
+    else{emit(pre);if(nx<4096){dict.set(key,nx++);if(nx>(1<<cs)&&cs<12)cs++}else{emit(256);dict.clear();nx=258;cs=9}pre=k}}
+  emit(pre);emit(257);if(bc>0)out.push(bb&255);
+  const blk=[];for(let i=0;i<out.length;i+=255){const n=Math.min(255,out.length-i);blk.push(n);for(let j=0;j<n;j++)blk.push(out[i+j])}blk.push(0);
+  return new Uint8Array(blk)}
+function gifBuild(frames,w,h){const P=[];const u16=n=>P.push(new Uint8Array([n&255,n>>8&255]));
+  P.push(new Uint8Array([71,73,70,56,57,97]));u16(w);u16(h);P.push(new Uint8Array([0xF7,0,0]));
+  const pal=new Uint8Array(768);pal.set(GPAL);P.push(pal);
+  P.push(new Uint8Array([0x21,0xFF,0x0B,...'NETSCAPE2.0'.split('').map(c=>c.charCodeAt(0)),3,1,0,0,0]));
+  frames.forEach(f=>{P.push(new Uint8Array([0x21,0xF9,4,0x04]));u16(f.delay);P.push(new Uint8Array([0,0]));
+    P.push(new Uint8Array([0x2C,0,0,0,0]));u16(w);u16(h);P.push(new Uint8Array([0,8]));P.push(f.data)});
+  P.push(new Uint8Array([0x3B]));return new Blob(P,{type:'image/gif'})}
+async function makeGif(){
+  const st=$('stat'),btn=$('bGif');if(!clips.length){st.textContent='請先加入片段。';return}
+  stop();const tot=total();
+  if(tot>20&&!confirm('影片超過 20 秒，GIF 會非常大，確定要繼續嗎？'))return;
+  const fps=10,step=1/fps,short=+$('gSel').value;
+  const gw=W<H?short:Math.round(short*16/9),gh=W<H?Math.round(short*16/9):short;
+  const gc=document.createElement('canvas');gc.width=gw;gc.height=gh;const gx=gc.getContext('2d',{willReadFrequently:true});
+  btn.disabled=true;$('bMake').disabled=true;exp=true;actSet=[];
+  clips.forEach(c=>{if(c.type==='video'&&c.el)c.el.muted=true});
+  const frames=[],stamps=[];let next=0;const t0=performance.now();
+  await new Promise(res=>{const loop=()=>{const e=(performance.now()-t0)/1000;if(e>=tot){res();return}
+    frameAt(e);
+    if(e>=next){next=e+step;gx.drawImage(cv,0,0,gw,gh);
+      frames.push({data:gifLzw(gifQuant(gx.getImageData(0,0,gw,gh).data,gw,gh)),delay:10});stamps.push(e)}
+    st.textContent=`GIF 錄製中 ${Math.round(e)} / ${Math.round(tot)} 秒（${frames.length} 格）…`;requestAnimationFrame(loop)};loop()});
+  stamps.push(tot);frames.forEach((f,i)=>{f.delay=Math.max(2,Math.round((stamps[i+1]-stamps[i])*100))});
+  clips.forEach(c=>{if(c.type==='video'&&c.el)c.el.pause()});actSet=[];
+  exp=false;btn.disabled=false;$('bMake').disabled=false;
+  const bl=gifBuild(frames,gw,gh);st.textContent=`GIF 完成：${gw}×${gh}，${frames.length} 格，${(bl.size/1024/1024).toFixed(1)} MB`;
+  redraw();saveBlob(bl,'gif')}
+$('bGif').onclick=makeGif;
 
 // ---------- 事件 ----------
 $('fVid').onchange=e=>{addFiles('video',[...e.target.files]);e.target.value=''};
